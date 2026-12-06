@@ -63,6 +63,12 @@ private fun NengAiScreen(context: Context) {
         mutableStateOf(prefs.getString("chat_history", "") ?: "")
     }
 
+    val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+    val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    val stat = StatFs(Environment.getDataDirectory().path)
+    val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
+    val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
+
     fun localReply(message: String): String {
         val q = message.trim().lowercase(Locale("id", "ID"))
         return when {
@@ -94,12 +100,6 @@ private fun NengAiScreen(context: Context) {
         chatInput = ""
         status = "Pesan tersimpan di riwayat lokal."
     }
-
-    val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-    val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    val stat = StatFs(Environment.getDataDirectory().path)
-    val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
-    val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
 
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()

@@ -7,12 +7,12 @@ android {
     namespace = "id.neng.ai"
     compileSdk = 35
     defaultConfig {
-        // Keep v1.1 installed and its local data intact; v1.2 uses a separate app ID.
-        applicationId = "id.neng.ai.v12"
+        // v1.4 is a separate companion app so existing installs and local chat data remain untouched.
+        applicationId = "id.neng.ai.v13"
         minSdk = 30
         targetSdk = 35
         versionCode = 1
-        versionName = "1.2"
+        versionName = "1.4"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {

@@ -7,11 +7,12 @@ android {
     namespace = "id.neng.ai"
     compileSdk = 35
     defaultConfig {
-        applicationId = "id.neng.ai"
+        // Separate package so v1.1 can be installed alongside v1.0 without deleting its local data.
+        applicationId = "id.neng.ai.v11"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {

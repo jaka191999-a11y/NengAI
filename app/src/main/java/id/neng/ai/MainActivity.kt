@@ -1,12 +1,17 @@
 package id.neng.ai
 
 import android.content.Context
+import android.content.Intent
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,12 +29,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,18 +54,90 @@ private fun NengAiScreen(context: Context) {
     val prefs = remember { context.getSharedPreferences("neng_ai", Context.MODE_PRIVATE) }
     var note by remember { mutableStateOf(prefs.getString("note", "") ?: "") }
     var savedMessage by remember { mutableStateOf("Catatan tersimpan di perangkat ini.") }
+    var command by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Siap menerima perintah.") }
+    var appsExpanded by remember { mutableStateOf(false) }
+
     val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
     val stat = StatFs(Environment.getDataDirectory().path)
     val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
     val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
 
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            command = spoken
+            status = "Perintah suara diterima."
+        } else {
+            status = "Suara belum terbaca. Coba lagi."
+        }
+    }
+
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                engineLanguageReady(tts = tts, engine = engine)
+            }
+        }
+        tts = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            tts = null
+        }
+    }
+
+    val launchableApps = remember(context) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        context.packageManager.queryIntentActivities(launcherIntent, 0)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(context.packageManager).toString().lowercase() }
+    }
+
+    fun speak(text: String) {
+        val engine = tts
+        if (engine != null) {
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "neng_ai_reply")
+        } else {
+            status = "Mesin suara sedang disiapkan."
+        }
+    }
+
+    fun openMatchingApp() {
+        val query = command.trim()
+        if (query.isEmpty()) {
+            status = "Sebutkan nama aplikasi yang ingin dibuka."
+            return
+        }
+        val match = launchableApps.firstOrNull {
+            it.loadLabel(context.packageManager).toString().contains(query, ignoreCase = true)
+        }
+        if (match == null) {
+            status = "Aplikasi '$query' tidak ditemukan."
+        } else {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+            if (launchIntent != null) {
+                context.startActivity(launchIntent)
+                status = "Membuka ${match.loadLabel(context.packageManager)}."
+            } else {
+                status = "Aplikasi ditemukan, tetapi tidak bisa dibuka."
+            }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Neng AI", style = MaterialTheme.typography.headlineLarge)
-        Text("Asisten pribadi sederhana • Versi awal")
+        Text("Asisten pribadi sederhana • Versi 1.1")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Status perangkat", style = MaterialTheme.typography.titleMedium)
@@ -93,9 +172,70 @@ private fun NengAiScreen(context: Context) {
                 Text(savedMessage, style = MaterialTheme.typography.bodySmall)
             }
         }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Perintah suara", style = MaterialTheme.typography.titleMedium)
+                Text("Ketuk tombol, ucapkan perintah, lalu Neng AI akan menuliskan hasilnya.")
+                Button(onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Ucapkan perintah untuk Neng AI")
+                    }
+                    try {
+                        speechLauncher.launch(intent)
+                    } catch (_: Exception) {
+                        status = "Layanan pengenalan suara tidak tersedia di perangkat ini."
+                    }
+                }) { Text("🎙 Bicara") }
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Perintah atau teks") },
+                    minLines = 2
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { speak(if (command.isBlank()) "Halo, saya Neng AI." else command) }) {
+                        Text("Bacakan")
+                    }
+                    Button(onClick = { openMatchingApp() }) { Text("Buka aplikasi") }
+                }
+                Text(status, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Aplikasi di perangkat", style = MaterialTheme.typography.titleMedium)
+                Text("Pilih aplikasi yang ingin dibuka.")
+                Button(onClick = { appsExpanded = !appsExpanded }) {
+                    Text(if (appsExpanded) "Sembunyikan daftar" else "Tampilkan daftar aplikasi")
+                }
+                if (appsExpanded) {
+                    launchableApps.take(30).forEach { app ->
+                        Button(
+                            onClick = {
+                                val intent = context.packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)
+                                if (intent != null) context.startActivity(intent)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(app.loadLabel(context.packageManager).toString())
+                        }
+                    }
+                    if (launchableApps.size > 30) {
+                        Text("Menampilkan 30 dari ${launchableApps.size} aplikasi.")
+                    }
+                }
+            }
+        }
         Text(
-            "Mode saat ini: lokal. Fitur percakapan AI online, suara, pengingat, dan membuka aplikasi lain belum diaktifkan.",
+            "Mode AI saat ini masih lokal. Suara memakai layanan pengenalan suara Android dan mesin text-to-speech perangkat. AI online dan model AI offline belum diaktifkan.",
             style = MaterialTheme.typography.bodyMedium
         )
     }
+}
+
+private fun engineLanguageReady(tts: TextToSpeech?, engine: TextToSpeech) {
+    engine.language = Locale("id", "ID")
 }

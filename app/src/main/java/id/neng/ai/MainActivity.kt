@@ -69,32 +69,46 @@ private fun NengAiScreen(context: Context) {
     val freeGb = stat.availableBytes / (1024.0 * 1024.0 * 1024.0)
     val totalGb = stat.totalBytes / (1024.0 * 1024.0 * 1024.0)
 
-    fun localReply(message: String): String {
+    fun localReply(message: String, previousHistory: String): String {
         val q = message.trim().lowercase(Locale("id", "ID"))
+        val normalizedHistory = previousHistory.replace("\\n", "\n")
+        val previousUserMessage = normalizedHistory
+            .lines()
+            .lastOrNull { it.startsWith("Kamu: ") }
+            ?.removePrefix("Kamu: ")
+            ?.trim()
+            .orEmpty()
+
         return when {
             q.isBlank() -> "Tulis pesan dulu, ya."
             q.contains("halo") || q.contains("hai") || q == "hi" ->
-                "Halo! Neng siap membantu. Saat ini Neng masih berjalan dalam mode lokal."
+                "Halo! Neng siap membantu. Mau membahas apa hari ini?"
             q.contains("nama kamu") || q.contains("siapa kamu") ->
                 "Aku Neng AI, asisten pribadi yang berjalan di perangkat ini."
             q.contains("terima kasih") || q.contains("makasih") ->
                 "Sama-sama. Ada hal lain yang ingin kamu kerjakan?"
             q.contains("baterai") ->
-                "Baterai perangkat saat ini ${if (battery >= 0) "$battery%" else "tidak terbaca"}."
+                "Baterai perangkat saat ini " + (if (battery >= 0) "$battery%" else "tidak terbaca") + "."
             q.contains("penyimpanan") || q.contains("storage") ->
-                "Ruang kosong sekitar %.1f GB dari %.1f GB.".format(freeGb, totalGb)
+                "Ruang kosong sekitar %.1f GB dari %.1f GB.".format(freeGb)
             q.startsWith("buka ") ->
                 "Untuk membuka aplikasi, gunakan tombol 'Buka aplikasi' di bagian perintah suara."
+            q in listOf("apa tadi", "kita bahas apa", "ingat percakapan tadi", "topik sebelumnya") ->
+                if (previousUserMessage.isNotBlank()) "Pesan terakhir yang kamu bahas adalah: $previousUserMessage" else "Belum ada pesan sebelumnya di riwayat."
+            q in listOf("lanjut", "lanjutkan", "terus", "iya", "ya", "oke", "ok") ||
+                q.contains("maksudnya") || q.contains("jelaskan lagi") || q.contains("yang tadi") ->
+                if (previousUserMessage.isNotBlank()) "Kita sedang melanjutkan topik dari pesanmu: $previousUserMessage. Neng masih memakai pemahaman lokal sederhana, jadi beri sedikit detail kalau ingin jawaban lebih tepat." else "Boleh. Sampaikan dulu topik yang ingin dilanjutkan."
+            q.contains("fitur") && (q.contains("apa") || q.contains("ada")) ->
+                "Saat ini Neng AI punya chat lokal, riwayat percakapan, catatan, perintah suara, pembaca suara, pembuka aplikasi, serta info baterai dan penyimpanan."
             else ->
-                "Pesanmu sudah tersimpan. Mode percakapan ini masih lokal, jadi Neng belum bisa menjawab bebas seperti AI online."
+                if (previousUserMessage.isNotBlank()) "Neng menerima pesanmu. Pesan sebelumnya: $previousUserMessage. Chat ini berjalan lokal dan belum memakai model AI, jadi Neng hanya bisa memahami pola percakapan sederhana." else "Pesanmu sudah tersimpan. Chat ini berjalan lokal dan belum memakai model AI."
         }
     }
-
     fun sendChat() {
         val message = chatInput.trim()
         if (message.isEmpty()) return
-        val reply = localReply(message)
-        val updated = (chatHistory + "Kamu: $message\\nNeng: $reply").trim()
+        val reply = localReply(message, chatHistory)
+        val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
         chatHistory = updated
         prefs.edit().putString("chat_history", updated).apply()
         chatInput = ""

@@ -58,6 +58,43 @@ private fun NengAiScreen(context: Context) {
     var status by remember { mutableStateOf("Siap menerima perintah.") }
     var appsExpanded by remember { mutableStateOf(false) }
 
+    var chatInput by remember { mutableStateOf("") }
+    var chatHistory by remember {
+        mutableStateOf(prefs.getString("chat_history", "") ?: "")
+    }
+
+    fun localReply(message: String): String {
+        val q = message.trim().lowercase(Locale("id", "ID"))
+        return when {
+            q.isBlank() -> "Tulis pesan dulu, ya."
+            q.contains("halo") || q.contains("hai") || q == "hi" ->
+                "Halo! Neng siap membantu. Saat ini Neng masih berjalan dalam mode lokal."
+            q.contains("nama kamu") || q.contains("siapa kamu") ->
+                "Aku Neng AI, asisten pribadi yang berjalan di perangkat ini."
+            q.contains("terima kasih") || q.contains("makasih") ->
+                "Sama-sama. Ada hal lain yang ingin kamu kerjakan?"
+            q.contains("baterai") ->
+                "Baterai perangkat saat ini ${if (battery >= 0) "$battery%" else "tidak terbaca"}."
+            q.contains("penyimpanan") || q.contains("storage") ->
+                "Ruang kosong sekitar %.1f GB dari %.1f GB.".format(freeGb, totalGb)
+            q.startsWith("buka ") ->
+                "Untuk membuka aplikasi, gunakan tombol 'Buka aplikasi' di bagian perintah suara."
+            else ->
+                "Pesanmu sudah tersimpan. Mode percakapan ini masih lokal, jadi Neng belum bisa menjawab bebas seperti AI online."
+        }
+    }
+
+    fun sendChat() {
+        val message = chatInput.trim()
+        if (message.isEmpty()) return
+        val reply = localReply(message)
+        val updated = (chatHistory + "Kamu: $message\\nNeng: $reply").trim()
+        chatHistory = updated
+        prefs.edit().putString("chat_history", updated).apply()
+        chatInput = ""
+        status = "Pesan tersimpan di riwayat lokal."
+    }
+
     val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
     val stat = StatFs(Environment.getDataDirectory().path)
@@ -137,13 +174,41 @@ private fun NengAiScreen(context: Context) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Neng AI", style = MaterialTheme.typography.headlineLarge)
-        Text("Asisten pribadi sederhana • Versi 1.1")
+        Text("Asisten pribadi sederhana • Versi 1.2")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Status perangkat", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Baterai: ${if (battery >= 0) "$battery%" else "Tidak tersedia"}")
                 Text("Penyimpanan kosong: %.1f GB dari %.1f GB".format(freeGb, totalGb))
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chat lokal", style = MaterialTheme.typography.titleMedium)
+                Text("Percakapan disimpan di perangkat. Balasan saat ini masih menggunakan aturan sederhana.")
+                OutlinedTextField(
+                    value = chatInput,
+                    onValueChange = { chatInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Tulis pesan untuk Neng...") },
+                    minLines = 2
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { sendChat() }) { Text("Kirim") }
+                    Button(onClick = {
+                        chatHistory = ""
+                        prefs.edit().remove("chat_history").apply()
+                        status = "Riwayat chat dihapus."
+                    }) { Text("Hapus riwayat") }
+                }
+                if (chatHistory.isNotBlank()) {
+                    Text("Riwayat percakapan", style = MaterialTheme.typography.titleSmall)
+                    Text(chatHistory, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Text("Belum ada percakapan.", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -230,7 +295,7 @@ private fun NengAiScreen(context: Context) {
             }
         }
         Text(
-            "Mode AI saat ini masih lokal. Suara memakai layanan pengenalan suara Android dan mesin text-to-speech perangkat. AI online dan model AI offline belum diaktifkan.",
+            "Mode AI saat ini masih lokal. Suara memakai layanan pengenalan suara Android dan mesin text-to-speech perangkat. Chat saat ini masih berbasis aturan lokal. AI online dan model AI offline belum diaktifkan.",
             style = MaterialTheme.typography.bodyMedium
         )
     }

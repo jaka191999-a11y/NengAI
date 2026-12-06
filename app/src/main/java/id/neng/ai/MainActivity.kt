@@ -82,7 +82,7 @@ private fun NengAiScreen(context: Context) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                engineLanguageReady(tts = tts, engine = engine)
+                tts?.language = Locale("id", "ID")
             }
         }
         tts = engine
@@ -111,7 +111,7 @@ private fun NengAiScreen(context: Context) {
     }
 
     fun openMatchingApp() {
-        val query = command.trim()
+        val query = command.trim().removePrefix("buka ").removePrefix("Buka ").trim()
         if (query.isEmpty()) {
             status = "Sebutkan nama aplikasi yang ingin dibuka."
             return
@@ -236,6 +236,3 @@ private fun NengAiScreen(context: Context) {
     }
 }
 
-private fun engineLanguageReady(tts: TextToSpeech?, engine: TextToSpeech) {
-    engine.language = Locale("id", "ID")
-}

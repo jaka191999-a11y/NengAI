@@ -81,7 +81,7 @@ private fun NengAiScreen(context: Context) {
 
         return when {
             q.isBlank() -> "Tulis pesan dulu, ya."
-            q.contains("halo") || q.contains("hai") || q == "hi" ->
+            q.contains("halo") || q.contains("hallo") || q.contains("helo") || q.contains("hai") || q == "hi" ->
                 "Halo! Neng siap membantu. Mau membahas apa hari ini?"
             q.contains("nama kamu") || q.contains("siapa kamu") ->
                 "Aku Neng AI, asisten pribadi yang berjalan di perangkat ini."

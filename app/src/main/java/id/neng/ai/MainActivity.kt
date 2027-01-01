@@ -282,10 +282,15 @@ private fun NengAiScreen(context: Context) {
                                         aiStatus = "AI offline siap digunakan. Model tersimpan di perangkat."
                                     }.onFailure {
                                         modelAvailable = aiManager.hasDownloadedModel()
+                                        val errorDetails = generateSequence(it as Throwable?) { current -> current.cause }
+                                            .take(5)
+                                            .joinToString(" <- ") { cause ->
+                                                cause.javaClass.name + ": " + (cause.message ?: "(tanpa pesan)")
+                                            }
                                         aiStatus = if (modelAvailable) {
-                                            "Model tersimpan, tetapi gagal dimuat: ${it.message ?: "coba aktifkan lagi"}"
+                                            "Model tersimpan, tetapi gagal dimuat: $errorDetails"
                                         } else {
-                                            "Gagal mengunduh model: ${it.message ?: "periksa koneksi dan ruang penyimpanan"}"
+                                            "Gagal mengunduh model: $errorDetails"
                                         }
                                     }
                                 }

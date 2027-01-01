@@ -7,8 +7,8 @@ android {
     namespace = "id.neng.ai"
     compileSdk = 35
     defaultConfig {
-        // v1.4 is a separate companion app so existing installs and local chat data remain untouched.
-        applicationId = "id.neng.ai.v13"
+        // v1.4 uses a distinct package ID so it can coexist with earlier installs.
+        applicationId = "id.neng.ai.v14"
         minSdk = 30
         targetSdk = 35
         versionCode = 1

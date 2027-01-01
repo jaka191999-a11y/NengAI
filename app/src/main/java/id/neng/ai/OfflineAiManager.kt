@@ -84,7 +84,7 @@ class OfflineAiManager(context: Context) {
             try {
                 val activeConversation = conversation
                     ?: throw IllegalStateException("Model AI belum siap.")
-                val answer = activeConversation.sendMessage(message).text
+                val answer = activeConversation.sendMessage(message).toString()
                 mainHandler.post { if (!closed) onReply(Result.success(answer)) }
             } catch (error: Throwable) {
                 mainHandler.post { if (!closed) onReply(Result.failure(error)) }

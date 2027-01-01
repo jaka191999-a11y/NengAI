@@ -7,12 +7,12 @@ android {
     namespace = "id.neng.ai"
     compileSdk = 35
     defaultConfig {
-        // Keep this package separate from earlier NengAI installs.
-        applicationId = "id.neng.ai.v14"
+        // Install beside older NengAI builds without removing their data.
+        applicationId = "id.neng.ai.v15"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.5"
+        versionCode = 3
+        versionName = "1.6"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {

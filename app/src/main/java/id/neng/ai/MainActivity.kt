@@ -125,46 +125,6 @@ private fun NengAiScreen(context: Context) {
                 if (previousUserMessage.isNotBlank()) "Neng menerima pesanmu. Pesan sebelumnya: $previousUserMessage. Chat ini berjalan lokal dan belum memakai model AI, jadi Neng hanya bisa memahami pola percakapan sederhana." else "Pesanmu sudah tersimpan. Chat ini berjalan lokal dan belum memakai model AI."
         }
     }
-    fun sendChat() {
-        val message = chatInput.trim()
-        if (message.isEmpty() || aiLoading) return
-        chatInput = ""
-        if (aiReady) {
-            aiLoading = true
-            aiStatus = "Neng sedang menyusun jawaban…"
-            aiManager.sendMessage(message) { result ->
-                aiLoading = false
-                val reply = result.getOrElse {
-                    "Maaf, model AI mengalami kendala: ${it.message ?: "kesalahan tidak diketahui"}"
-                }
-                val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
-                chatHistory = updated
-                prefs.edit().putString("chat_history", updated).apply()
-                aiStatus = if (result.isSuccess) "AI offline siap digunakan." else "AI mengalami kendala. Coba aktifkan ulang."
-            }
-        } else {
-            val reply = localReply(message, chatHistory)
-            val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
-            chatHistory = updated
-            prefs.edit().putString("chat_history", updated).apply()
-            status = "Balasan lokal sederhana tersimpan. Aktifkan model untuk jawaban AI."
-        }
-    }
-
-    val speechLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val spoken = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-        if (!spoken.isNullOrBlank()) {
-            command = spoken
-            status = "Perintah suara diterima."
-        } else {
-            status = "Suara belum terbaca. Coba lagi."
-        }
-    }
-
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
@@ -187,14 +147,6 @@ private fun NengAiScreen(context: Context) {
         }
     }
 
-    val launchableApps = remember(context) {
-        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        context.packageManager.queryIntentActivities(launcherIntent, 0)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .distinctBy { it.activityInfo.packageName }
-            .sortedBy { it.loadLabel(context.packageManager).toString().lowercase() }
-    }
-
     fun speak(text: String) {
         val engine = tts
         if (engine != null) {
@@ -202,6 +154,65 @@ private fun NengAiScreen(context: Context) {
         } else {
             status = "Mesin suara sedang disiapkan."
         }
+    }
+
+    fun submitMessage(message: String) {
+        val cleanMessage = message.trim()
+        if (cleanMessage.isEmpty() || aiLoading) return
+        if (aiReady) {
+            aiLoading = true
+            aiStatus = "Neng sedang memahami ucapanmu…"
+            aiManager.sendMessage(cleanMessage) { result ->
+                aiLoading = false
+                val reply = result.getOrElse {
+                    "Maaf, model AI mengalami kendala: ${it.message ?: "kesalahan tidak diketahui"}"
+                }
+                val separator = if (chatHistory.isBlank()) "" else "\n"
+                val updated = (chatHistory + separator + "Kamu: $cleanMessage\nNeng: $reply").trim()
+                chatHistory = updated
+                prefs.edit().putString("chat_history", updated).apply()
+                aiStatus = if (result.isSuccess) "AI offline siap digunakan." else "AI mengalami kendala. Coba aktifkan ulang."
+                if (result.isSuccess) speak(reply)
+            }
+        } else {
+            val reply = localReply(cleanMessage, chatHistory)
+            val separator = if (chatHistory.isBlank()) "" else "\n"
+            val updated = (chatHistory + separator + "Kamu: $cleanMessage\nNeng: $reply").trim()
+            chatHistory = updated
+            prefs.edit().putString("chat_history", updated).apply()
+            status = "Balasan lokal sederhana. Aktifkan model untuk jawaban AI."
+            speak(reply)
+        }
+    }
+
+    fun sendChat() {
+        val message = chatInput.trim()
+        if (message.isEmpty() || aiLoading) return
+        chatInput = ""
+        submitMessage(message)
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            command = spoken
+            status = "Ucapan diterima. Neng sedang memprosesnya…"
+            submitMessage(spoken)
+        } else {
+            status = "Suara belum terbaca. Coba lagi."
+        }
+    }
+
+    val launchableApps = remember(context) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        context.packageManager.queryIntentActivities(launcherIntent, 0)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(context.packageManager).toString().lowercase() }
     }
 
     fun openMatchingApp() {
@@ -356,7 +367,7 @@ private fun NengAiScreen(context: Context) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Perintah suara", style = MaterialTheme.typography.titleMedium)
-                Text("Ketuk tombol, ucapkan perintah, lalu Neng AI akan menuliskan hasilnya.")
+                Text("Ketuk mikrofon dan ajukan pertanyaan. NengAI akan memprosesnya, menampilkan jawaban, lalu membacakannya.")
                 Button(onClick = {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

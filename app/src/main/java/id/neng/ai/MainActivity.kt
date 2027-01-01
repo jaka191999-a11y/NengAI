@@ -62,6 +62,15 @@ private fun NengAiScreen(context: Context) {
     var chatHistory by remember {
         mutableStateOf(prefs.getString("chat_history", "") ?: "")
     }
+    val aiManager = remember(context) { OfflineAiManager(context) }
+    var aiReady by remember { mutableStateOf(false) }
+    var aiLoading by remember { mutableStateOf(false) }
+    var aiProgress by remember { mutableStateOf(0f) }
+    var aiStatus by remember { mutableStateOf("Model AI offline belum diunduh (sekitar 347 MB).") }
+
+    DisposableEffect(aiManager) {
+        onDispose { aiManager.close() }
+    }
 
     val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -106,13 +115,28 @@ private fun NengAiScreen(context: Context) {
     }
     fun sendChat() {
         val message = chatInput.trim()
-        if (message.isEmpty()) return
-        val reply = localReply(message, chatHistory)
-        val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
-        chatHistory = updated
-        prefs.edit().putString("chat_history", updated).apply()
+        if (message.isEmpty() || aiLoading) return
         chatInput = ""
-        status = "Pesan tersimpan di riwayat lokal."
+        if (aiReady) {
+            aiLoading = true
+            aiStatus = "Neng sedang menyusun jawaban…"
+            aiManager.sendMessage(message) { result ->
+                aiLoading = false
+                val reply = result.getOrElse {
+                    "Maaf, model AI mengalami kendala: ${it.message ?: "kesalahan tidak diketahui"}"
+                }
+                val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
+                chatHistory = updated
+                prefs.edit().putString("chat_history", updated).apply()
+                aiStatus = if (result.isSuccess) "AI offline siap digunakan." else "AI mengalami kendala. Coba aktifkan ulang."
+            }
+        } else {
+            val reply = localReply(message, chatHistory)
+            val updated = (chatHistory + "Kamu: $message\nNeng: $reply").trim()
+            chatHistory = updated
+            prefs.edit().putString("chat_history", updated).apply()
+            status = "Balasan lokal sederhana tersimpan. Aktifkan model untuk jawaban AI."
+        }
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -195,7 +219,7 @@ private fun NengAiScreen(context: Context) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Neng AI", style = MaterialTheme.typography.headlineLarge)
-        Text("Asisten pribadi sederhana • Versi 1.2")
+        Text("Asisten pribadi • Versi 1.5")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Status perangkat", style = MaterialTheme.typography.titleMedium)
@@ -207,8 +231,53 @@ private fun NengAiScreen(context: Context) {
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chat lokal", style = MaterialTheme.typography.titleMedium)
-                Text("Percakapan disimpan di perangkat. Balasan saat ini masih menggunakan aturan sederhana.")
+                Text("AI offline • Qwen3 0.6B INT4", style = MaterialTheme.typography.titleMedium)
+                Text("Unduh model sekitar 347 MB satu kali. Setelah siap, chat dapat berjalan tanpa internet. Wi-Fi disarankan.")
+                Text(aiStatus, style = MaterialTheme.typography.bodySmall)
+                if (aiLoading) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { aiProgress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Button(
+                    onClick = {
+                        if (!aiLoading && !aiReady) {
+                            aiLoading = true
+                            aiStatus = "Menyiapkan unduhan model…"
+                            aiManager.activate(
+                                onProgress = { message, percent ->
+                                    aiStatus = message
+                                    aiProgress = percent / 100f
+                                },
+                                onReady = { result ->
+                                    aiLoading = false
+                                    result.onSuccess {
+                                        aiReady = true
+                                        aiProgress = 1f
+                                        aiStatus = "AI offline siap digunakan."
+                                    }.onFailure {
+                                        aiStatus = "Gagal menyiapkan AI: ${it.message ?: "periksa koneksi dan ruang penyimpanan"}"
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    enabled = !aiLoading && !aiReady
+                ) {
+                    Text(if (aiReady) "AI offline siap" else if (aiLoading) "Sedang menyiapkan…" else "Unduh & aktifkan AI offline")
+                }
+                Text(
+                    if (aiReady) "Model aktif di perangkat. Percakapan AI tidak membutuhkan API key."
+                    else "Model belum aktif. Sebelum diaktifkan, chat tetap memakai balasan lokal sederhana.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chat Neng AI", style = MaterialTheme.typography.titleMedium)
+                Text(if (aiReady) "Balasan menggunakan model AI lokal." else "Mode sementara: balasan aturan sederhana sampai model AI diaktifkan.")
                 OutlinedTextField(
                     value = chatInput,
                     onValueChange = { chatInput = it },
@@ -316,7 +385,8 @@ private fun NengAiScreen(context: Context) {
             }
         }
         Text(
-            "Mode AI saat ini masih lokal. Suara memakai layanan pengenalan suara Android dan mesin text-to-speech perangkat. Chat saat ini masih berbasis aturan lokal. AI online dan model AI offline belum diaktifkan.",
+            if (aiReady) "AI berjalan offline di perangkat. Suara memakai layanan pengenalan suara Android dan mesin text-to-speech perangkat."
+            else "AI offline belum aktif. Chat masih memakai aturan sederhana; unduh model pada bagian AI offline. Suara memakai layanan Android dan mesin text-to-speech perangkat.",
             style = MaterialTheme.typography.bodyMedium
         )
     }

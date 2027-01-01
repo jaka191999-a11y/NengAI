@@ -133,7 +133,7 @@ private fun NengAiScreen(context: Context) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engine.setLanguage(Locale("id", "ID"))
+                val languageResult = tts?.setLanguage(Locale("id", "ID")) ?: TextToSpeech.ERROR
                 if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
                     languageResult == TextToSpeech.LANG_NOT_SUPPORTED
                 ) {

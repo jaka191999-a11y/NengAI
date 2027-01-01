@@ -11,8 +11,8 @@ android {
         applicationId = "id.neng.ai.v15"
         minSdk = 30
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.6"
+        versionCode = 4
+        versionName = "1.6.1"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {

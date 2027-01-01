@@ -2,6 +2,8 @@ package id.neng.ai
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Environment
@@ -57,6 +59,7 @@ private fun NengAiScreen(context: Context) {
     var command by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Siap menerima perintah.") }
     var appsExpanded by remember { mutableStateOf(false) }
+    var appFilter by remember { mutableStateOf("Semua") }
 
     var chatInput by remember { mutableStateOf("") }
     var chatHistory by remember {
@@ -362,25 +365,62 @@ private fun NengAiScreen(context: Context) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Aplikasi di perangkat", style = MaterialTheme.typography.titleMedium)
-                Text("Pilih aplikasi yang ingin dibuka.")
+                Text("Aplikasi yang punya ikon peluncur. Aplikasi sistem ditandai agar tidak salah pilih.")
+                Button(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Kelola semua aplikasi di Setelan")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Semua", "Bawaan", "Tambahan").forEach { filter ->
+                        Button(onClick = { appFilter = filter }) { Text(filter) }
+                    }
+                }
                 Button(onClick = { appsExpanded = !appsExpanded }) {
                     Text(if (appsExpanded) "Sembunyikan daftar" else "Tampilkan daftar aplikasi")
                 }
                 if (appsExpanded) {
-                    launchableApps.take(30).forEach { app ->
-                        Button(
-                            onClick = {
-                                val intent = context.packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)
-                                if (intent != null) context.startActivity(intent)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(app.loadLabel(context.packageManager).toString())
+                    val filteredApps = launchableApps.filter { app ->
+                        val isSystem = (app.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                        when (appFilter) {
+                            "Bawaan" -> isSystem
+                            "Tambahan" -> !isSystem
+                            else -> true
                         }
                     }
-                    if (launchableApps.size > 30) {
-                        Text("Menampilkan 30 dari ${launchableApps.size} aplikasi.")
+                    filteredApps.take(40).forEach { app ->
+                        val packageName = app.activityInfo.packageName
+                        val isSystem = (app.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                app.loadLabel(context.packageManager).toString() +
+                                    if (isSystem) " • Aplikasi bawaan" else " • Aplikasi tambahan",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                                    if (launchIntent != null) context.startActivity(launchIntent)
+                                }) { Text("Buka") }
+                                Button(onClick = {
+                                    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.parse("package:$packageName")
+                                    }
+                                    context.startActivity(details)
+                                }) { Text("Info aplikasi") }
+                            }
+                        }
                     }
+                    if (filteredApps.size > 40) {
+                        Text("Menampilkan 40 dari ${filteredApps.size} aplikasi pada kategori ini.")
+                    }
+                    Text(
+                        "Penghapusan atau penonaktifan dilakukan sendiri melalui Setelan Android. Jangan ubah aplikasi sistem, layanan Google, jaringan, lokasi, atau komponen Bluebird Driver.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

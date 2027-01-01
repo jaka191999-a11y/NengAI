@@ -90,7 +90,7 @@ private fun NengAiScreen(context: Context) {
             q.contains("baterai") ->
                 "Baterai perangkat saat ini " + (if (battery >= 0) "$battery%" else "tidak terbaca") + "."
             q.contains("penyimpanan") || q.contains("storage") ->
-                "Ruang kosong sekitar %.1f GB dari %.1f GB.".format(freeGb)
+                "Ruang kosong sekitar %.1f GB dari %.1f GB.".format(freeGb, totalGb)
             q.startsWith("buka ") ->
                 "Untuk membuka aplikasi, gunakan tombol 'Buka aplikasi' di bagian perintah suara."
             q in listOf("apa tadi", "kita bahas apa", "ingat percakapan tadi", "topik sebelumnya") ->
@@ -133,7 +133,14 @@ private fun NengAiScreen(context: Context) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("id", "ID")
+                val languageResult = engine.setLanguage(Locale("id", "ID"))
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    status = "Bahasa Indonesia belum tersedia pada mesin suara perangkat."
+                }
+            } else {
+                status = "Mesin text-to-speech gagal dijalankan."
             }
         }
         tts = engine
@@ -162,7 +169,7 @@ private fun NengAiScreen(context: Context) {
     }
 
     fun openMatchingApp() {
-        val query = command.trim().removePrefix("buka ").removePrefix("Buka ").trim()
+        val query = command.trim().replaceFirst(Regex("^buka\\s+", RegexOption.IGNORE_CASE), "").trim()
         if (query.isEmpty()) {
             status = "Sebutkan nama aplikasi yang ingin dibuka."
             return

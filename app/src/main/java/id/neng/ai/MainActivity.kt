@@ -69,7 +69,16 @@ private fun NengAiScreen(context: Context) {
     var aiReady by remember { mutableStateOf(false) }
     var aiLoading by remember { mutableStateOf(false) }
     var aiProgress by remember { mutableStateOf(0f) }
-    var aiStatus by remember { mutableStateOf("Model AI offline belum diunduh (sekitar 347 MB).") }
+    var modelAvailable by remember { mutableStateOf(aiManager.hasDownloadedModel()) }
+    var aiStatus by remember {
+        mutableStateOf(
+            if (aiManager.hasDownloadedModel()) {
+                "Model sudah tersimpan (${aiManager.storedModelSizeMb()} MB). Tekan muat model untuk mengaktifkan tanpa unduh ulang."
+            } else {
+                "Model AI offline belum ditemukan (sekitar 347 MB)."
+            }
+        )
+    }
 
     DisposableEffect(aiManager) {
         onDispose { aiManager.close() }
@@ -235,7 +244,7 @@ private fun NengAiScreen(context: Context) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AI offline • Qwen3 0.6B INT4", style = MaterialTheme.typography.titleMedium)
-                Text("Unduh model sekitar 347 MB satu kali. Setelah siap, chat dapat berjalan tanpa internet. Wi-Fi disarankan.")
+                Text("Model diunduh satu kali dan disimpan di penyimpanan internal aplikasi. Setelah siap, chat dapat berjalan tanpa internet.")
                 Text(aiStatus, style = MaterialTheme.typography.bodySmall)
                 if (aiLoading) {
                     androidx.compose.material3.LinearProgressIndicator(
@@ -257,10 +266,16 @@ private fun NengAiScreen(context: Context) {
                                     aiLoading = false
                                     result.onSuccess {
                                         aiReady = true
+                                        modelAvailable = true
                                         aiProgress = 1f
-                                        aiStatus = "AI offline siap digunakan."
+                                        aiStatus = "AI offline siap digunakan. Model tersimpan di perangkat."
                                     }.onFailure {
-                                        aiStatus = "Gagal menyiapkan AI: ${it.message ?: "periksa koneksi dan ruang penyimpanan"}"
+                                        modelAvailable = aiManager.hasDownloadedModel()
+                                        aiStatus = if (modelAvailable) {
+                                            "Model tersimpan, tetapi gagal dimuat: ${it.message ?: "coba aktifkan lagi"}"
+                                        } else {
+                                            "Gagal mengunduh model: ${it.message ?: "periksa koneksi dan ruang penyimpanan"}"
+                                        }
                                     }
                                 }
                             )
@@ -268,10 +283,18 @@ private fun NengAiScreen(context: Context) {
                     },
                     enabled = !aiLoading && !aiReady
                 ) {
-                    Text(if (aiReady) "AI offline siap" else if (aiLoading) "Sedang menyiapkan…" else "Unduh & aktifkan AI offline")
+                    Text(
+                        when {
+                            aiReady -> "AI offline siap"
+                            aiLoading -> "Sedang menyiapkan…"
+                            modelAvailable -> "Muat model tersimpan & aktifkan"
+                            else -> "Unduh & aktifkan AI offline"
+                        }
+                    )
                 }
                 Text(
                     if (aiReady) "Model aktif di perangkat. Percakapan AI tidak membutuhkan API key."
+                    else if (modelAvailable) "File model sudah ada. Aktivasi berikutnya akan memuat file ini, bukan mengunduh ulang."
                     else "Model belum aktif. Sebelum diaktifkan, chat tetap memakai balasan lokal sederhana.",
                     style = MaterialTheme.typography.bodySmall
                 )

@@ -29,6 +29,20 @@ class OfflineAiManager(context: Context) {
     }
 
     private val appContext = context.applicationContext
+
+    /**
+     * Checks the persistent app-private model file. Engine readiness is temporary,
+     * but a complete downloaded model should survive closing and reopening the app.
+     */
+    fun hasDownloadedModel(): Boolean {
+        val model = File(appContext.filesDir, MODEL_FILE)
+        return model.isFile && model.length() >= MIN_MODEL_BYTES
+    }
+
+    fun storedModelSizeMb(): Long {
+        val model = File(appContext.filesDir, MODEL_FILE)
+        return if (model.isFile) model.length() / (1024L * 1024L) else 0L
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var engine: Engine? = null
